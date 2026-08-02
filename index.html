@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deconditioning 照會病歷產生器</title>
+<style>
+  :root{
+    --ink:#1a2530; --ink-soft:#4a5a6b; --line:#d9e0e6; --line-soft:#eaeef1;
+    --paper:#fff; --wash:#f4f8f7; --blue:#2c7a6b; --blue-deep:#236053;
+    --blue-wash:#e2f0ed; --amber:#b5751f; --amber-wash:#faf1e2; --off:#eef2f4;
+    --sel:#2c7a6b; --radius:7px;
+    --mono:ui-monospace,"SFMono-Regular","Menlo","Consolas","Roboto Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--wash);font-size:14px;line-height:1.5}
+  .app{display:grid;grid-template-columns:1fr 420px;min-height:100vh}
+  .form{padding:22px 26px 120px;max-width:900px}
+  header.top{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+  header.top h1{font-size:19px;font-weight:700;margin:0}
+  header.top h1 .en{font-weight:500;color:var(--ink-soft);font-size:14px}
+  header.top .sub{font-size:12.5px;color:var(--ink-soft)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 20px}
+  .toolbar button{font-family:var(--sans);font-size:12.5px;border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);padding:6px 12px;border-radius:6px;cursor:pointer}
+  .toolbar button:hover{border-color:var(--blue);color:var(--blue)}
+  .grouptag{font-size:11.5px;color:var(--ink-soft);letter-spacing:.06em;margin:16px 0 7px;padding-left:2px;font-weight:600}
+  .grouptag:first-child{margin-top:0}
+  .block{border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);margin-bottom:14px;overflow:hidden}
+  .block-head{display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;user-select:none}
+  .block-head .name{font-weight:700;font-size:14.5px;flex:1}
+  .block-head .name .en{color:var(--ink-soft);font-weight:500;font-size:12.5px;margin-left:7px}
+  .chev{color:var(--ink-soft);font-size:11px;flex:none;transition:transform .15s}
+  .block.collapsed .chev{transform:rotate(-90deg)}
+  .block-body{padding:2px 14px 15px}
+  .block.collapsed .block-body{display:none}
+  .row{padding:8px 0;border-top:1px solid var(--line-soft)}
+  .row:first-child{border-top:none}
+  .row-label{font-size:13px;margin-bottom:5px;font-weight:600}
+  .row-label .hint{font-weight:400;color:var(--ink-soft);font-size:12px;margin-left:6px}
+  .opts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .pill{font-family:var(--sans);font-size:12.5px;border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);padding:4px 11px;border-radius:20px;cursor:pointer;transition:.1s;line-height:1.4;text-align:left}
+  .pill:hover{border-color:var(--blue)}
+  .pill.on{background:var(--sel);border-color:var(--sel);color:#fff;font-weight:600}
+  .xbtn{flex:none;font-family:var(--sans);font-size:13px;line-height:1;width:26px;height:26px;border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:8px}
+  .xbtn:hover{border-color:#c0392b;color:#c0392b}
+  .xbtn.on{background:#c0392b;border-color:#c0392b;color:#fff}
+  .block.excluded{background:var(--off);opacity:.7}
+  .block.excluded .block-head .name,.block.excluded .block-head .en{opacity:.5;text-decoration:line-through}
+  .pill.overridden{opacity:.32;text-decoration:line-through}
+  .pill.overridden.on{background:var(--paper);border-color:var(--line);color:var(--ink-soft);font-weight:400}
+  select.sel{font-family:var(--sans);font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--paper);color:var(--ink);max-width:100%;cursor:pointer}
+  select.sel:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-wash)}
+  select.sel.filled{border-color:var(--sel);color:var(--ink);font-weight:600}
+  select.sel.overridden{opacity:.35;text-decoration:line-through}
+  input.txt{font-family:var(--mono);font-size:12.5px;border:1px solid var(--line);border-radius:5px;padding:4px 7px;color:var(--ink);background:var(--paper)}
+  input.txt:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-wash)}
+  input.txt.overridden{opacity:.35;text-decoration:line-through}
+  textarea.area{width:100%;max-width:520px;font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:5px;padding:6px 8px;color:var(--ink);background:var(--paper);min-height:48px;resize:vertical}
+  textarea.area:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-wash)}
+  textarea.area.overridden{opacity:.35;text-decoration:line-through}
+  .w-xs{width:60px}.w-s{width:92px}.w-m{width:170px}.w-l{width:100%;max-width:440px}
+  .inline-lbl{font-family:var(--mono);font-size:12px;color:var(--ink-soft)}
+  .info{margin-top:6px}
+  .info summary{font-size:11.5px;color:var(--blue);cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:4px;padding:2px 0}
+  .info summary::-webkit-details-marker{display:none}
+  .info summary::before{content:"ⓘ";font-size:12px}
+  .info[open] summary{color:var(--ink-soft)}
+  .info .info-body{font-size:11.5px;color:var(--ink-soft);background:var(--amber-wash);border-left:3px solid var(--amber);padding:8px 11px;border-radius:0 5px 5px 0;margin-top:6px;white-space:pre-wrap;line-height:1.55}
+  .free-note{margin-top:10px}
+  .free-note .cap{font-size:11px;color:var(--ink-soft);margin-bottom:3px}
+  .free-note textarea{width:100%;font-family:var(--mono);font-size:12px;border:1px dashed var(--line);border-radius:5px;padding:7px;color:var(--ink);min-height:36px;resize:vertical;background:#fcfdfe}
+  .free-note textarea:focus{outline:none;border-color:var(--blue)}
+  .notebtn{font-family:var(--sans);font-size:11px;color:var(--ink-soft);border:1px dashed var(--line);background:var(--paper);padding:3px 8px;border-radius:20px;cursor:pointer;line-height:1.4}
+  .notebtn:hover{border-color:var(--blue);color:var(--blue)}
+  .notebtn.has{border-style:solid;border-color:var(--blue);color:var(--blue);background:var(--blue-wash)}
+  .notewrap{flex-basis:100%;margin-top:6px;display:none}
+  .notewrap.open{display:block}
+  .notewrap input{width:100%;max-width:460px;font-family:var(--mono);font-size:12px;border:1px solid var(--blue);border-radius:5px;padding:5px 8px;color:var(--ink);background:#fcfdfe}
+  .notewrap input:focus{outline:none;box-shadow:0 0 0 2px var(--blue-wash)}
+  .preview{position:sticky;top:0;align-self:start;height:100vh;border-left:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column}
+  .pv-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .pv-head .t{font-weight:700;font-size:13.5px}
+  .pv-head .t small{font-weight:400;color:var(--ink-soft);font-size:11.5px;margin-left:6px}
+  .pv-actions button{font-family:var(--sans);font-size:12px;cursor:pointer;border-radius:6px;padding:6px 14px;border:1px solid var(--blue);background:var(--blue);color:#fff}
+  .pv-actions button:hover{background:var(--blue-deep)}
+  .pv-actions button.done{background:#2e7d5b;border-color:#2e7d5b}
+  .pv-body{flex:1;overflow:auto;padding:14px 16px}
+  #output{font-family:var(--mono);font-size:11.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;margin:0}
+  .pv-empty{color:var(--ink-soft);font-size:12.5px;padding:16px 0}
+  @media(max-width:900px){.app{grid-template-columns:1fr}.preview{position:static;height:auto;border-left:none;border-top:1px solid var(--line)}.pv-body{max-height:52vh}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="form">
+    <header class="top">
+      <h1>Deconditioning 照會病歷產生器 <span class="en">Deconditioning Consultation</span></h1>
+      <span class="sub">預設值已依模板帶入；點掉就消失、改選就更新 → 右側即時產出純文字</span>
+    </header>
+    <div class="toolbar">
+      <button id="collapseAll">收合全部</button>
+      <button id="expandAll">展開全部</button>
+      <button id="resetAll">清空重填</button>
+    </div>
+    <div id="sections"></div>
+  </div>
+  <aside class="preview">
+    <div class="pv-head">
+      <div class="t">病歷預覽 <small>純文字</small></div>
+      <div class="pv-actions"><button id="copyBtn">複製</button></div>
+    </div>
+    <div class="pv-body">
+      <pre id="output"></pre>
+      <div class="pv-empty" id="pvEmpty">左側全部取消後這裡就會空白。<br>沒有點到的項目一律不會出現在病歷。</div>
+    </div>
+  </aside>
+</div>
+<script>
+/* ============================================================
+   MODEL — 與神經照會同一套設計邏輯，內容改為 deconditioning 精簡版
+   Field types:
+     pick     {label,key,opts,def?,info?}        單選（點第二次取消）
+     multi    {label,key,opts,def?,sep?}         複選（依點選順序串接）
+     select   {label,key,opts,def?,ph?}          下拉式選單
+     text     {label,key,ph?,w?,def?}            手動輸入
+     area     {label,key,ph?,def?}               多行輸入（Lab／Image 貼上用）
+     pickpair {label,key,opts,def?,subLabels?}   左右兩排單選 → a/b
+   每個欄位都自帶「其他」按鈕：輸入文字會「取代」該項目的值。
+   info 只顯示在畫面上，永遠不會進入輸出。
+   outGroup：多個 block 共用同一個輸出標題。
+   ============================================================ */
+const YN     = ["(+)","(-)"];
+const FLOORS = ["1","2","3","4","5","6","7","8","9","10","11","12"];
+const MMT    = ["0","1","2","3-","3","3+",">3","4-","4","4+","5-","5"];
+
+/* Premorbid：點選「無法問診」後，其餘全部隱藏 */
+const preUnable = (st)=> !!( st.fields['unable'] || (st.fother['unable'] && String(st.fother['unable']).trim()) );
+/* Clear water test：選「未執行」時，下面各細項隱藏 */
+const cwNotOn  = (st)=> !!( st.fields['cwNot'] || (st.fother['cwNot'] && String(st.fother['cwNot']).trim()) );
+/* Muscle strength：是否顯示四肢填空四行 */
+const msDetailOn = (st)=> !!( st.fields['msShow'] );
+
+const MODEL = [
+
+/* ================= PREMORBID FUNCTION ================= */
+{ id:"pre", name:"Premorbid function", en:"病前功能", outGroup:"Premorbid function", preset:true, fields:[
+
+  {type:"pick", label:"無法問診（點選後，以下所有欄位會全部消失）", key:"unable",
+   opts:["Unable to clarify details due to V2 status, no family accompanied",
+         "Unable to clarify details due to ICU settings, no family accompanied",
+         "Unable to clarify details due to V2 status / ICU settings, no family accompanied"],
+   info:"點選任一句之後，Premorbid function 只會輸出這一句，下面的 Ambulation／BADLs／Living environment／Caregiver 全部隱藏且不進病歷。\n再點一次同一顆即可取消、恢復下面欄位。"},
+
+  {type:"select", label:"Ambulation", key:"amb", ph:"—（不寫）",
+   def:"community ambulator without assistive device or assistance",
+   opts:["community ambulator without assistive device or assistance",
+         "independent ambulation without assistive device",
+         "household ambulator with walker",
+         "household ambulator with assistance",
+         "wheelchair-bound",
+         "bedridden"],
+   hideWhen:preUnable},
+
+  {type:"pick", label:"BADLs", key:"badl", def:"totally independent",
+   opts:["totally independent","partially dependent","totally dependent"],
+   hideWhen:preUnable},
+
+  {type:"select", label:"Living environment — 樓層", key:"floor", opts:FLOORS, ph:"—（未選＝__F）",
+   info:"輸出格式：Living environment: 5F, without elevator, lived with wife\n樓層若非 1–12 樓，請按「其他」直接輸入（例：B1）。",
+   hideWhen:preUnable},
+  {type:"pick", label:"Living environment — 電梯", key:"elevator", def:"without elevator",
+   opts:["with elevator","without elevator"], hideWhen:preUnable},
+  {type:"text", label:"Living environment — lived with（手動輸入）", key:"livedWith",
+   ph:"wife / son / alone", w:"m", hideWhen:preUnable},
+
+  {type:"multi", label:"Caregiver（可複選）", key:"caregiver", sep:", ", def:["hired caregiver"],
+   opts:[{v:"hired caregiver",zh:"院看"},"husband","wife","son","daughter","family members in turn"],
+   info:"可以複選（依點選順序以逗號串接）。選項括號內的中文只顯示在畫面上，不會進病歷。\n其他照顧者請按「其他」輸入，會取代整串。",
+   hideWhen:preUnable}
+]},
+
+/* ================= EXAMINATION ================= */
+{ id:"exam", name:"Lab data / Image", en:"檢驗・影像", outGroup:"Examination", preset:true, fields:[
+  {type:"area", label:"Lab data（可直接貼上多行）", key:"lab",
+   ph:"WBC 8.2, Hb 10.4, Plt 210, CRP 3.5 ...",
+   info:"留空時仍會輸出「Lab data: 」這一整行，方便回 HIS 再貼上。\n貼上多行時會自動改成：\nLab data:\n （第一行）\n （第二行）"},
+  {type:"area", label:"Image（可直接貼上多行）", key:"image",
+   ph:"CXR: no active lung lesion\nBrain CT: no acute ICH"}
+]},
+
+/* ================= PE — 基本 ================= */
+{ id:"pe", name:"PE — 基本", en:"生命徵象／氧氣／管路／意識", outGroup:"Physical examination", preset:true, fields:[
+  {type:"select", label:"Vital signs", key:"vital", ph:"—（不寫）",
+   def:"afebrile and stable blood pressure",
+   opts:["afebrile and stable blood pressure",
+         "afebrile and stable hemodynamics",
+         "afebrile, fair",
+         "febrile, stable blood pressure",
+         "febrile, hemodynamics supported with inotropic agent"]},
+
+  {type:"text", label:"O2 demand — SpO2（%）", key:"spo2", ph:"96", w:"xs", def:"96"},
+  {type:"pick", label:"O2 demand — 氧氣支持", key:"o2", def:"ambient air",
+   opts:["ambient air","nasal cannula","mask","BiPAP","HFNC","ETT+MV","tracheostomy+MV","tracheostomy with T-piece"],
+   info:"預設輸出：O2 demand: SpO2 96% under ambient air\nSpO2 留空時輸出：O2 demand: under ambient air\n選 nasal cannula 或 mask 時，下面會多出流速／濃度那一列。"},
+  {type:"pick", label:"nasal cannula — 流速（L/min）", key:"o2nc", opts:["1","2","3","4","5"],
+   hideWhen:(st)=> String(st.fother['o2']||st.fields['o2']||'')!=='nasal cannula',
+   info:"輸出格式：under nasal cannula 3L/min"},
+  {type:"pick", label:"mask — 濃度／流速", key:"o2mask",
+   opts:["28% 5L/min","35% 8L/min","40% 10L/min","98% 10L/min"],
+   hideWhen:(st)=> String(st.fother['o2']||st.fields['o2']||'')!=='mask',
+   info:"輸出格式：under mask 35% 8L/min"},
+
+  {type:"multi", label:"Tubes & lines（可複選；未選也會輸出空格提醒）", key:"tubes", sep:", ",
+   opts:["NG","Foley","ETT","tracheostomy","CVC","Port-A","chest tube","drainage tube","PCN","nil"],
+   info:"這一行沒有預設值，但即使一個都沒點，病歷仍會輸出「Tubes & lines: ____」，避免漏填。\n確定病人沒有任何管路時，請點「nil」。"},
+
+  {type:"text", label:"Consciousness（GCS）", key:"gcs", ph:"E4V5M6", w:"s", def:"E4V5M6"},
+
+  {type:"pick", label:"Ability to follow commands — 程度", key:"cmdLevel", def:"consistent",
+   opts:["consistent","consistent in 1-step","consistent in 2-step","consistent in 3-step",
+         "inconsistent","inconsistent in 1-step","unable to follow commands"],
+   info:"預設就是模板的「consistent」。要寫細一點再點 1-step／2-step／3-step。"}
+]},
+
+/* ================= SPEECH ================= */
+{ id:"speech", name:"Speech", en:"語言（單行）", outGroup:"Physical examination", preset:true, fields:[
+  {type:"select", label:"Speech（一行帶過）", key:"speech", ph:"—（不寫）",
+   def:"intact fluency, comprehension and repetition",
+   opts:["intact fluency, comprehension and repetition",
+         "impaired fluency, comprehension and repetition",
+         "fluent speech with word finding difficulty",
+         "non-fluent speech with impaired comprehension",
+         "dysarthria (+), intelligible",
+         "dysarthria (+), partially intelligible",
+         "unable to evaluate due to poor consciousness",
+         "unable to evaluate due to ETT intubation"],
+   info:"deconditioning 照會只寫一行。要細寫失語症分類時，請按「其他」直接輸入整句，或用下面的「補充」欄位加行。"}
+]},
+
+/* ================= SWALLOWING ================= */
+{ id:"swallow", name:"Swallowing", en:"吞嚥", outGroup:"Physical examination", preset:true, fields:[
+  {type:"multi", label:"Diet（可複選）", key:"diet", sep:", ", def:["general diet"],
+   opts:["general diet","soft diet","minced diet","thickened liquid","NG feeding","NPO"]},
+
+  {type:"pick", label:"FOIS", key:"fois", def:"7", opts:["1","2","3","4","5","6","7"],
+   info:"1 完全無法由口進食（全靠 NG）｜2 依賴管灌，偶爾由口嘗試少量｜3 依賴管灌，能穩定由口進食某些食物｜4 完全由口進食單一質地，不需管路｜5 完全由口進食多種質地，但需特別調配／代償｜6 完全由口進食多種質地，不需調配但仍有特定食物限制｜7 完全由口進食，無任何限制"},
+
+  {type:"pick", label:"General evaluation — Drooling", key:"drool", def:"(-)", opts:YN},
+  {type:"pick", label:"General evaluation — Tongue movement", key:"tongue",
+   def:"good, could fully protrude tongue",
+   opts:["good, could fully protrude tongue","fair","poor","unable to protrude tongue"]},
+  {type:"pick", label:"General evaluation — Velar elevation", key:"velar", def:"symmetric",
+   opts:["symmetric","asymmetric","poor elevation","unable to evaluate"]},
+
+  {type:"multi", label:"Dry swallow test", key:"dry", sep:", ",
+   def:["prompt swallowing reflex","optimal laryngeal elevation"],
+   opts:["prompt swallowing reflex","delayed swallowing reflex",
+         "optimal laryngeal elevation","decreased laryngeal elevation"]},
+
+  {type:"pick", label:"Clear water test — 未執行（點選後下方細項全部消失）", key:"cwNot",
+   opts:["not performed due to poor cooperation",
+         "not performed due to NPO status",
+         "not performed due to poor consciousness",
+         "not performed due to ETT intubation"],
+   info:"點選後只輸出「- Clear water test: not performed due to ...」，下面 Oral holding 等細項全部隱藏。\n再點一次同一顆即可取消。"},
+
+  {type:"pick", label:"Clear water test — Oral holding", key:"cwHold", def:"good", opts:["good","fair","poor"], hideWhen:cwNotOn},
+  {type:"pick", label:"Clear water test — Oral stasis", key:"cwStasis", def:"(-)", opts:YN, hideWhen:cwNotOn},
+  {type:"pick", label:"Clear water test — Swallowing reflex", key:"cwReflex", def:"immediate",
+   opts:["immediate","mild delayed","markedly delayed"], hideWhen:cwNotOn},
+  {type:"pick", label:"Clear water test — Hyoid elevation", key:"cwHyoid", def:"good", opts:["good","fair","poor"], hideWhen:cwNotOn},
+  {type:"pick", label:"Clear water test — Choking", key:"cwChoke", def:"(-)", opts:YN, hideWhen:cwNotOn},
+  {type:"pick", label:"Clear water test — Wet voice", key:"cwVoice", def:"(-)", opts:YN, hideWhen:cwNotOn},
+  {type:"pick", label:"Clear water test — Multiple swallowing", key:"cwMulti", def:"(-)", opts:YN, hideWhen:cwNotOn},
+  {type:"pick", label:"Clear water test — Cough ability", key:"cwCough", def:"functional cough",
+   opts:["functional cough","weak cough","nonfunctional cough"], hideWhen:cwNotOn}
+]},
+
+/* ================= CRANIAL NERVES ================= */
+{ id:"cn", name:"Cranial nerves", en:"腦神經（單行）", outGroup:"Physical examination", preset:true, fields:[
+  {type:"select", label:"Cranial nerves（一行帶過）", key:"cn", ph:"—（不寫）",
+   def:"grossly within normal limits",
+   opts:["grossly within normal limits",
+         "grossly within normal limits except mild central facial palsy",
+         "grossly intact except tongue deviation",
+         "unable to fully evaluate due to poor cooperation",
+         "unable to fully evaluate due to poor consciousness"],
+   info:"deconditioning 不評太細。要細寫某條腦神經時，請按「其他」輸入整句，或用下面的「補充」欄位自行加行。"}
+]},
+
+/* ================= MUSCLE STRENGTH ================= */
+{ id:"motor", name:"Muscle strength", en:"肌力", outGroup:"Physical examination", preset:true, fields:[
+  {type:"select", label:"總評（第一行）", key:"msAll", ph:"—（不寫）", def:"all > 3",
+   opts:["all > 3","all > 4","all 5","all ≥ 3","all < 3",
+         "symmetric, all > 3",
+         "all > 3 by observation, unable to fully evaluate due to poor cooperation",
+         "not fully evaluated due to poor cooperation"],
+   info:"輸出格式：Muscle strength: all > 3"},
+
+  {type:"pick", label:"是否附上四肢填空四行（預設不附）", key:"msShow", opts:["顯示"],
+   info:"預設不輸出四肢那兩行，只留 Muscle strength 一行。\n點「顯示」才會加上模板的填空樣式：\n RUE proximal/distal: /   RLE proximal/distal: /\n LUE proximal/distal: /    LLE proximal/distal: /\n下面點了 MMT 就會自動填進去；沒點的維持空白，回 HIS 再手寫。"},
+
+  {type:"pickpair", label:"RUE proximal/distal", key:"msRUE", opts:MMT, subLabels:["prox","distal"], hideWhen:(st)=>!msDetailOn(st),
+   info:"MMT 0–5（含 +/- 與 >3 這個概略等級）。沒點的部位輸出留空白，維持模板的填空樣式。"},
+  {type:"pickpair", label:"RLE proximal/distal", key:"msRLE", opts:MMT, subLabels:["prox","distal"], hideWhen:(st)=>!msDetailOn(st)},
+  {type:"pickpair", label:"LUE proximal/distal", key:"msLUE", opts:MMT, subLabels:["prox","distal"], hideWhen:(st)=>!msDetailOn(st)},
+  {type:"pickpair", label:"LLE proximal/distal", key:"msLLE", opts:MMT, subLabels:["prox","distal"], hideWhen:(st)=>!msDetailOn(st)}
+]},
+
+/* ================= SPHINCTER / FUNCTIONAL STATUS ================= */
+{ id:"func", name:"Sphincter / Functional status", en:"括約肌・功能狀態", outGroup:"Physical examination", preset:true, fields:[
+  {type:"multi", label:"Sphincter — 方式（可複選，以 , 串接）", key:"sphAid", sep:", ", def:["diaper"],
+   opts:["diaper","commode chair","toilet use","Foley catheter","bedpan","need bisacodyl"],
+   info:"輸出格式：Sphincter: diaper, commode chair, toilet use, partially continent"},
+  {type:"pick", label:"Sphincter — 控制", key:"sphCont", def:"partially continent",
+   opts:["partially continent","incontinence","continence","urinary incontinence","fecal incontinence"]},
+
+  {type:"select", label:"Functional status（下拉式選單）", key:"funcSel", ph:"—（不寫）", def:"bedrest",
+   opts:["bedrest",
+         "mainly bedrest",
+         "bedrest, 床頭搖高90度",
+         "bed rest in ICU",
+         "could sit up with moderate assistance",
+         "minA for rolling, sitting up, and transfer",
+         "minA for rolling, sitting up, and transfer. minA for ward ambulation for few steps with device",
+         "minA for rolling and transfer, minA and quadricane/walker for short-distance indoor ambulation",
+         "indoor ambulation with walker under supervision"],
+   info:"下拉選單選一句；下面那格「其他（自由填寫）」的內容會用逗號接在選到的句子後面。\n若只填自由文字、不選下拉，就只會輸出自由文字。"},
+  {type:"text", label:"Functional status — 其他（自由填寫）", key:"funcFree", ph:"自行輸入補充內容", w:"l"},
+
+  {type:"pick", label:"BADLs", key:"badl2", def:"partially dependent",
+   opts:["independent","partially dependent","totally dependent"]}
+]}
+
+];
+</script>
+<script>
+/* =========================================================================
+   app.js — 渲染 MODEL、處理互動、產生純文字（與神經照會相同架構）
+   ========================================================================= */
+const state = {};
+const pillSyncers = {};
+const rowRefreshers = [];
+const oV = o => (o && typeof o==='object')? o.v : o;
+const oL = o => (o && typeof o==='object')? (o.v+'  （'+o.zh+'）') : o;
+try{ window.state = state; }catch(e){}
+const OUT = document.getElementById('output');
+const EMPTY = document.getElementById('pvEmpty');
+
+MODEL.forEach(s => {
+  const st={notes:"", fields:{}, fnotes:{}, fother:{}, excluded:false};
+  if(s.preset){
+    s.fields.forEach(f=>{
+      if(f.def===undefined) return;
+      if(Array.isArray(f.def)) st.fields[f.key]=f.def.map(oV);
+      else if((f.type==='pair'||f.type==='pickpair') && f.def && typeof f.def==='object') st.fields[f.key]={a:f.def.a||"",b:f.def.b||""};
+      else st.fields[f.key]=f.def;
+    });
+  }
+  state[s.id]=st;
+});
+
+/* ---------- render ---------- */
+const root = document.getElementById('sections');
+function el(tag, cls, txt){const e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e;}
+
+/* 共用的「其他」覆寫（輸入文字會取代該項目的選項值） */
+function addOther(host, secId, key, marks){
+  const nbtn=el('button','notebtn','其他');
+  const nwrap=el('div','notewrap');
+  const ninp=el('input'); ninp.type='text'; ninp.placeholder='輸入其他內容（會取代此項的選項）';
+  const apply=()=>{
+    const active=!!(state[secId].fother[key] && String(state[secId].fother[key]).trim());
+    nbtn.classList.toggle('has', active);
+    marks.forEach(m=>m.classList.toggle('overridden', active));
+  };
+  const ex=state[secId].fother[key]; if(ex){ ninp.value=ex; nwrap.classList.add('open'); }
+  apply();
+  nbtn.addEventListener('click',()=>{ nwrap.classList.toggle('open'); if(nwrap.classList.contains('open')) ninp.focus(); });
+  ninp.addEventListener('input',()=>{ state[secId].fother[key]=ninp.value.trim()||undefined; apply(); render(); });
+  nwrap.appendChild(ninp); host.appendChild(nbtn); host.appendChild(nwrap);
+}
+
+let lastGroup=null;
+MODEL.forEach(sec => {
+  const g = sec.outGroup || sec.name;
+  if(g!==lastGroup){ root.appendChild(el('div','grouptag','▍輸出標題：['+g+']')); lastGroup=g; }
+
+  const block = el('div','block'); block.dataset.sec = sec.id;
+
+  const head = el('div','block-head');
+  const chev = el('span','chev','▾');
+  const name = el('span','name'); name.innerHTML = sec.name + ' <span class="en">'+sec.en+'</span>';
+  const xbtn = el('button','xbtn','✕'); xbtn.title='排除整段（不列入病歷）';
+  head.appendChild(chev); head.appendChild(name); head.appendChild(xbtn);
+
+  const applyExcluded=()=>{
+    const ex = state[sec.id].excluded;
+    block.classList.toggle('excluded', ex);
+    xbtn.classList.toggle('on', ex);
+    xbtn.textContent = ex ? '↩' : '✕';
+    xbtn.title = ex ? '已排除，點此恢復此段' : '排除整段（不列入病歷）';
+    if(ex) block.classList.add('collapsed');
+  };
+  xbtn.addEventListener('click',(e)=>{ e.stopPropagation(); const st=state[sec.id]; st.excluded=!st.excluded; applyExcluded(); render(); });
+  head.addEventListener('click', ()=>{ block.classList.toggle('collapsed'); });
+
+  const body = el('div','block-body');
+
+  sec.fields.forEach(f => {
+    const row = el('div','row');
+    const lbl = el('div','row-label'); lbl.textContent = f.label; row.appendChild(lbl);
+    const opts = el('div','opts');
+
+    if(f.type==='pick' || f.type==='multi'){
+      const pills=[];
+      const syncPills=()=>{
+        const v=state[sec.id].fields[f.key];
+        pills.forEach(p=>{
+          const on = f.type==='pick' ? v===p.dataset.val : (v||[]).includes(p.dataset.val);
+          p.classList.toggle('on', !!on);
+        });
+      };
+      (pillSyncers[sec.id]=pillSyncers[sec.id]||{})[f.key]=syncPills;
+      f.opts.forEach(o=>{
+        const p = el('button','pill', oL(o)); p.dataset.val=oV(o);
+        const val = oV(o);
+        p.addEventListener('click', ()=>{
+          const st=state[sec.id];
+          if(f.type==='pick'){
+            st.fields[f.key] = (st.fields[f.key]===val)? undefined : val;
+          } else {
+            let arr = st.fields[f.key] || [];
+            arr = arr.includes(val)? arr.filter(x=>x!==val) : [...arr,val];
+            st.fields[f.key] = arr.length? arr : undefined;
+          }
+          syncPills(); render();
+        });
+        pills.push(p); opts.appendChild(p);
+      });
+      syncPills();
+      addOther(opts, sec.id, f.key, pills);
+    }
+    else if(f.type==='select'){
+      const sel=el('select','sel');
+      const blank=el('option','', f.ph||'—（不選）'); blank.value=''; sel.appendChild(blank);
+      f.opts.forEach(o=>{ const op=el('option','',oL(o)); op.value=oV(o); sel.appendChild(op); });
+      const initv=state[sec.id].fields[f.key];
+      sel.value = (typeof initv==='string')? initv : '';
+      const syncSel=()=>{ sel.classList.toggle('filled', !!sel.value); };
+      syncSel();
+      sel.addEventListener('change', ()=>{ state[sec.id].fields[f.key]= sel.value||undefined; syncSel(); render(); });
+      opts.appendChild(sel);
+      addOther(opts, sec.id, f.key, [sel]);
+    }
+    else if(f.type==='text'){
+      const inp = el('input','txt w-'+(f.w||'m')); inp.type='text'; if(f.ph)inp.placeholder=f.ph;
+      const initv=state[sec.id].fields[f.key]; if(typeof initv==='string') inp.value=initv;
+      inp.addEventListener('input', ()=>{ state[sec.id].fields[f.key]= inp.value.trim()||undefined; render(); });
+      opts.appendChild(inp);
+      addOther(opts, sec.id, f.key, [inp]);
+    }
+    else if(f.type==='area'){
+      const ta = el('textarea','area'); if(f.ph)ta.placeholder=f.ph;
+      const initv=state[sec.id].fields[f.key]; if(typeof initv==='string') ta.value=initv;
+      ta.addEventListener('input', ()=>{ state[sec.id].fields[f.key]= ta.value.trim()||undefined; render(); });
+      opts.style.flexDirection='column'; opts.style.alignItems='stretch';
+      opts.appendChild(ta);
+      const orow=el('div'); orow.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;margin:4px 0';
+      addOther(orow, sec.id, f.key, [ta]);
+      opts.appendChild(orow);
+    }
+    else if(f.type==='pair'){
+      const a=el('input','txt w-'+(f.w||'s')); a.type='text'; if(f.ph)a.placeholder=f.ph;
+      const j=el('span','inline-lbl',' '+(f.join||'/')+' ');
+      const b=el('input','txt w-'+(f.w||'s')); b.type='text'; if(f.ph)b.placeholder=f.ph;
+      const pv=state[sec.id].fields[f.key]; if(pv && typeof pv==='object'){ a.value=pv.a||''; b.value=pv.b||''; }
+      const upd=()=>{ const av=a.value.trim(), bv=b.value.trim();
+        state[sec.id].fields[f.key]= (av||bv)? {a:av,b:bv} : undefined; render(); };
+      a.addEventListener('input',upd); b.addEventListener('input',upd);
+      opts.appendChild(a); opts.appendChild(j); opts.appendChild(b);
+      addOther(opts, sec.id, f.key, [a,b]);
+    }
+    else if(f.type==='pickpair'){
+      const subLabels = f.subLabels || ['R','L'];
+      const pillsA=[], pillsB=[];
+      const getV=()=> state[sec.id].fields[f.key] || {a:undefined,b:undefined};
+      const setV=(a,b)=>{ state[sec.id].fields[f.key] = (a||b)? {a:a||'',b:b||''} : undefined; };
+      const sync=()=>{
+        const v=getV();
+        pillsA.forEach(p=>p.classList.toggle('on', v.a===p.dataset.val));
+        pillsB.forEach(p=>p.classList.toggle('on', v.b===p.dataset.val));
+      };
+      (pillSyncers[sec.id]=pillSyncers[sec.id]||{})[f.key]=sync;
+      const mkGroup=(which, pillArr, capText)=>{
+        const wrap=el('div'); wrap.style.cssText='display:flex;align-items:center;gap:5px;flex-wrap:wrap;width:100%;margin:2px 0';
+        const cap=el('span','inline-lbl', capText); cap.style.minWidth='52px'; wrap.appendChild(cap);
+        f.opts.forEach(o=>{
+          const p=el('button','pill', o); p.dataset.val=o;
+          p.addEventListener('click', ()=>{
+            const v=getV();
+            const cur = which==='a'? v.a : v.b;
+            const nv = (cur===o)? '' : o;
+            if(which==='a') setV(nv, v.b); else setV(v.a, nv);
+            sync(); render();
+          });
+          pillArr.push(p); wrap.appendChild(p);
+        });
+        return wrap;
+      };
+      opts.style.flexDirection='column'; opts.style.alignItems='stretch';
+      opts.appendChild(mkGroup('a', pillsA, subLabels[0]));
+      opts.appendChild(mkGroup('b', pillsB, subLabels[1]));
+      sync();
+      const orow=el('div'); orow.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;margin:2px 0';
+      addOther(orow, sec.id, f.key, [...pillsA,...pillsB]);
+      opts.appendChild(orow);
+    }
+
+    row.appendChild(opts);
+    if(f.info){
+      const d=el('details','info'); const sm=el('summary','','說明'); const bd=el('div','info-body', f.info);
+      d.appendChild(sm); d.appendChild(bd); row.appendChild(d);
+    }
+    if(f.hideWhen){
+      const upd=()=>{ const hide=!!f.hideWhen(state[sec.id]); row.style.display = hide? 'none':''; };
+      rowRefreshers.push(upd); upd();
+    }
+    body.appendChild(row);
+  });
+
+  const fn = el('div','free-note');
+  fn.innerHTML = '<div class="cap">補充（自由輸入，會原樣加到此區塊末尾）</div>';
+  const ta = el('textarea'); ta.rows=1;
+  ta.addEventListener('input', ()=>{ state[sec.id].notes = ta.value; render(); });
+  fn.appendChild(ta);
+  body.appendChild(fn);
+
+  block.appendChild(head); block.appendChild(body);
+  root.appendChild(block);
+  applyExcluded();
+});
+
+/* ============================================================
+   SECT_FMT — 每一段的純文字輸出
+   ============================================================ */
+const SECT_FMT = {
+
+/* ---------- PREMORBID FUNCTION ---------- */
+pre({V,has,VN,VJ,st}){
+  if(has('unable')) return V('unable');
+  const L=[];
+  if(has('amb'))  L.push('Ambulation: '+VN('amb'));
+  if(has('badl')) L.push('BADLs: '+VN('badl'));
+  if(has('floor')||has('elevator')||has('livedWith')){
+    const ovF=st.fother['floor'];
+    const fl = (ovF && ovF.trim())? ovF.trim() : (has('floor')? V('floor')+'F' : '__F');
+    const seg=[fl];
+    seg.push(has('elevator')? V('elevator') : 'with/without elevator');
+    seg.push('lived with '+(has('livedWith')? V('livedWith') : '____'));
+    L.push('Living environment: '+seg.join(', '));
+  }
+  if(has('caregiver')) L.push('Caregiver: '+VN('caregiver'));
+  return L.join('\n');
+},
+
+/* ---------- EXAMINATION ---------- */
+exam({V,has}){
+  const L=[];
+  const put=(label,key)=>{
+    if(!has(key)){ L.push(label+': '); return; }
+    const v=String(V(key)).trim();
+    if(v.indexOf('\n')>=0){ L.push(label+':'); v.split('\n').forEach(x=>{ if(x.trim()) L.push(' '+x.trim()); }); }
+    else L.push(label+': '+v);
+  };
+  put('Lab data','lab');
+  put('Image','image');
+  return L.join('\n');
+},
+
+/* ---------- PE — 基本 ---------- */
+pe({V,has,VN,VJ}){
+  const L=[];
+  if(has('vital')) L.push('Vital signs: '+VN('vital'));
+  if(has('spo2')||has('o2')){
+    let s = has('spo2')? 'SpO2 '+String(V('spo2')).replace(/%$/,'')+'%' : '';
+    if(has('o2')){
+      let o=V('o2');
+      if(o==='nasal cannula' && has('o2nc')) o+=' '+V('o2nc')+'L/min';
+      else if(o==='mask' && has('o2mask')) o+=' '+V('o2mask');
+      s = s? s+' under '+o : 'under '+o;
+    }
+    L.push('O2 demand: '+s);
+  }
+  L.push('Tubes & lines: '+(has('tubes')? VJ('tubes',', ') : '____'));
+  if(has('gcs')) L.push('Consciousness: '+VN('gcs'));
+  if(has('cmdLevel')) L.push('Ability to follow commands: '+VN('cmdLevel'));
+  return L.join('\n');
+},
+
+/* ---------- SPEECH ---------- */
+speech({has,VN}){
+  return has('speech')? 'Speech: '+VN('speech') : '';
+},
+
+/* ---------- SWALLOWING ---------- */
+swallow({V,has,VN,VJ}){
+  const L=[];
+  if(has('diet')) L.push('- Diet: '+VJ('diet',', '));
+  if(has('fois')) L.push('- FOIS: '+V('fois'));
+  const gen=[];
+  if(has('drool'))  gen.push('  Drooling: '+V('drool'));
+  if(has('tongue')) gen.push('  Tongue movement: '+VN('tongue'));
+  if(has('velar'))  gen.push('  Velar elevation: '+VN('velar'));
+  if(gen.length){ L.push('- General evaluation'); gen.forEach(x=>L.push(x)); }
+  if(has('dry')) L.push('- Dry swallow test: '+VJ('dry',', '));
+  if(has('cwNot')){
+    L.push('- Clear water test: '+V('cwNot'));
+  } else {
+    const cw=[];
+    if(has('cwHold'))   cw.push('  Oral holding: '+VN('cwHold'));
+    if(has('cwStasis')) cw.push('  Oral stasis: '+V('cwStasis'));
+    if(has('cwReflex')) cw.push('  Swallowing reflex: '+VN('cwReflex'));
+    if(has('cwHyoid'))  cw.push('  Hyoid elevation: '+VN('cwHyoid'));
+    if(has('cwChoke')||has('cwVoice')){
+      const seg=[];
+      if(has('cwChoke')) seg.push('Choking: '+V('cwChoke'));
+      if(has('cwVoice')) seg.push('Wet voice: '+V('cwVoice'));
+      cw.push('  '+seg.join(', '));
+    }
+    if(has('cwMulti')) cw.push('  Multiple swallowing: '+V('cwMulti'));
+    if(has('cwCough')) cw.push('  Cough ability: '+VN('cwCough'));
+    if(cw.length){ L.push('- Clear water test:'); cw.forEach(x=>L.push(x)); }
+  }
+  return L.length? 'Swallowing:\n'+L.join('\n') : '';
+},
+
+/* ---------- CRANIAL NERVES ---------- */
+cn({has,VN}){
+  return has('cn')? 'Cranial nerves: '+VN('cn') : '';
+},
+
+/* ---------- MUSCLE STRENGTH ---------- */
+motor({V,has,VN,st}){
+  const L=[];
+  if(has('msAll')) L.push('Muscle strength: '+VN('msAll'));
+  if(has('msShow')){
+    const g=k=> has(k)? VN(k) : '/';
+    L.push(' RUE proximal/distal: '+g('msRUE')+'   RLE proximal/distal: '+g('msRLE'));
+    L.push(' LUE proximal/distal: '+g('msLUE')+'    LLE proximal/distal: '+g('msLLE'));
+  }
+  return L.join('\n');
+},
+
+/* ---------- SPHINCTER / FUNCTIONAL STATUS ---------- */
+func({V,has,VN,VJ}){
+  const L=[];
+  if(has('sphAid')||has('sphCont')){
+    const seg=[];
+    if(has('sphAid'))  seg.push(VJ('sphAid',', '));
+    if(has('sphCont')) seg.push(V('sphCont'));
+    L.push('Sphincter: '+seg.join(', '));
+  }
+  if(has('funcSel')||has('funcFree')){
+    const seg=[];
+    if(has('funcSel'))  seg.push(V('funcSel'));
+    if(has('funcFree')) seg.push(V('funcFree'));
+    L.push('Functional status: '+seg.join(', '));
+  }
+  if(has('badl2')) L.push('BADLs: '+VN('badl2'));
+  return L.join('\n');
+}
+
+};
+
+/* ---------- generate plain text ---------- */
+function generate(){
+  const out=[];
+  let curGroup=null, curLines=[];
+  const flush=()=>{
+    if(curGroup && curLines.length) out.push('['+curGroup+']\n'+curLines.join('\n'));
+    curLines=[];
+  };
+  MODEL.forEach(sec=>{
+    const g = sec.outGroup || sec.outName || sec.name;
+    if(g!==curGroup){ flush(); curGroup=g; }
+
+    const st=state[sec.id];
+    if(st.excluded) return;
+    st.fother = st.fother || {};
+    const ov = k => { const o=st.fother[k]; return (o!==undefined && o!==null && String(o).trim()!=='')? String(o).trim() : undefined; };
+    const V  = k => { const o=ov(k); return o!==undefined? o : st.fields[k]; };
+    const has= k => { if(ov(k)!==undefined) return true; const v=st.fields[k];
+                      if(v===undefined||v===null||v==='') return false;
+                      if(Array.isArray(v)) return v.length>0;
+                      if(typeof v==='object') return !!(v.a||v.b);
+                      return true; };
+    const VJ = (k,sep) => { const o=ov(k); if(o!==undefined) return o; const v=st.fields[k];
+                      if(v===undefined||v===null) return ''; return Array.isArray(v)? v.join(sep||', ') : v; };
+    const VN = k => { const o=ov(k); if(o!==undefined) return o; if(!has(k)) return '';
+                      let v=st.fields[k]; if(Array.isArray(v)) v=v.join(', ');
+                      else if(v && typeof v==='object') v=(v.a||'')+'/'+(v.b||'');
+                      const n=st.fnotes[k]; return v+(n?' '+n:''); };
+
+    let body = (typeof SECT_FMT[sec.id]==='function')? SECT_FMT[sec.id]({V,has,VN,VJ,st}) : '';
+
+    const bn=(st.notes||'').trim();
+    if(bn){ const extra=bn.split(/\n/).map(x=>x.trim()).filter(Boolean).join('\n'); body = body? body+'\n'+extra : extra; }
+    if(!body || !body.trim()) return;
+
+    body.split('\n').forEach(l=>curLines.push(l));
+  });
+  flush();
+  return out.length? out.join('\n')+'\n' : '';
+}
+
+function render(){
+  rowRefreshers.forEach(fn=>{ try{ fn(); }catch(e){} });
+  const txt=generate();
+  OUT.textContent=txt;
+  EMPTY.style.display = txt? 'none':'block';
+}
+
+/* ---------- toolbar ---------- */
+document.getElementById('collapseAll').onclick=()=>document.querySelectorAll('.block').forEach(b=>b.classList.add('collapsed'));
+document.getElementById('expandAll').onclick=()=>document.querySelectorAll('.block').forEach(b=>b.classList.remove('collapsed'));
+document.getElementById('resetAll').onclick=()=>{ if(!confirm('清空所有已填內容並回到預設值？')) return; location.reload(); };
+
+/* ---------- copy ---------- */
+const copyBtn=document.getElementById('copyBtn');
+copyBtn.onclick=async()=>{
+  const txt=generate();
+  if(!txt){ copyBtn.textContent='沒有內容'; setTimeout(()=>copyBtn.textContent='複製',1200); return; }
+  try{ await navigator.clipboard.writeText(txt); }
+  catch(e){ const r=document.createRange(); r.selectNodeContents(OUT); const s=getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); s.removeAllRanges(); }
+  copyBtn.textContent='已複製 ✓'; copyBtn.classList.add('done');
+  setTimeout(()=>{copyBtn.textContent='複製'; copyBtn.classList.remove('done');},1400);
+};
+
+render();
+</script>
+</body>
+</html>
